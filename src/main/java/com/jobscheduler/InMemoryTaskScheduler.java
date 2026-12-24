@@ -1,0 +1,82 @@
+package com.jobscheduler;
+
+import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+public class InMemoryTaskScheduler implements TaskScheduler {
+
+    private static final Logger logger = Logger.getLogger(InMemoryTaskScheduler.class.getName());
+    private static final long SHUTDOWN_TIMEOUT_SECONDS = 5;
+
+    private final ExecutorService executorService;
+    private final AtomicBoolean closed = new AtomicBoolean(false);
+
+    /** Convenience constructor: one worker thread for Stage 1. */
+    public InMemoryTaskScheduler() {
+        this(Executors.newSingleThreadExecutor());
+    }
+
+    /** Constructor injection: lets tests supply their own ExecutorService. */
+    public InMemoryTaskScheduler(ExecutorService executorService) {
+        this.executorService = Objects.requireNonNull(executorService, "executorService must not be null");
+    }
+
+    @Override
+    public void submitTask(Task task) {
+        Objects.requireNonNull(task, "task must not be null");
+
+        if (closed.get()) {
+            throw new IllegalStateException("TaskScheduler is closed. Cannot submit new tasks.");
+        }
+
+        try {
+            // execute(), not submit(): submit() hides exceptions inside the returned Future.
+            executorService.execute(() -> runSafely(task));
+        } catch (RejectedExecutionException e) {
+            // close() may have won the race between our check and this call.
+            throw new IllegalStateException("TaskScheduler is closed. Cannot submit new tasks.", e);
+        }
+    }
+
+    /**
+     * Boundary between task code and worker thread: translates a Task (which may
+     * throw checked Exception) into a Runnable (which cannot). Stage 5/6/8 will
+     * hook status updates, retries and attempt history in here.
+     */
+    private void runSafely(Task task) {
+        try {
+            task.execute();
+        } catch (Exception e) {
+            logger.log(Level.SEVERE, "Task execution failed: " + task.id(), e);
+        }
+    }
+
+    @Override
+    public void close() {
+        // compareAndSet makes close() idempotent even when called from multiple threads.
+        if (closed.compareAndSet(false, true)) {
+            executorService.shutdown();
+            try {
+                if (!executorService.awaitTermination(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                    logger.warning("Tasks did not finish within "
+                            + SHUTDOWN_TIMEOUT_SECONDS + " seconds; forcing shutdown");
+                    executorService.shutdownNow();
+                } else {
+                    logger.info("TaskScheduler has been closed.");
+                }
+            } catch (InterruptedException e) {
+                executorService.shutdownNow();
+                Thread.currentThread().interrupt(); // restore interrupt status
+                logger.warning("TaskScheduler shutdown interrupted.");
+            }
+        } else {
+            logger.warning("TaskScheduler is already closed.");
+        }
+    }
+}
