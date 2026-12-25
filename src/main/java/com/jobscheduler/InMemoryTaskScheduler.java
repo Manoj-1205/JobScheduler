@@ -1,5 +1,7 @@
 package com.jobscheduler;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -42,6 +44,24 @@ public class InMemoryTaskScheduler implements TaskScheduler {
             // close() may have won the race between our check and this call.
             throw new IllegalStateException("TaskScheduler is closed. Cannot submit new tasks.", e);
         }
+    }
+
+    @Override
+    public void scheduleTask(Task task, ScheduleTime runAt) {
+        Objects.requireNonNull(task, "Task must not be null");
+        Objects.requireNonNull(runAt, "runAt must not be null");
+
+        if(closed.get()){
+            throw new IllegalStateException("TaskScheduler is closed. Cannot schedule new tasks.");
+        }
+
+
+
+    }
+
+    @Override
+    public void scheduleRecurringTask(Task task, Duration interval) {
+
     }
 
     /**
