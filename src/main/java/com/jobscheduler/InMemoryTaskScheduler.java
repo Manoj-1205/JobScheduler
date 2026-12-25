@@ -3,10 +3,7 @@ package com.jobscheduler;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -17,7 +14,10 @@ public class InMemoryTaskScheduler implements TaskScheduler {
     private static final long SHUTDOWN_TIMEOUT_SECONDS = 5;
 
     private final ExecutorService executorService;
+    private final Thread dispatcherThread;
     private final AtomicBoolean closed = new AtomicBoolean(false);
+
+    private DelayQueue<ScheduledTask> delayQueue = new DelayQueue<>();
 
     /** Convenience constructor: one worker thread for Stage 1. */
     public InMemoryTaskScheduler() {
@@ -27,6 +27,8 @@ public class InMemoryTaskScheduler implements TaskScheduler {
     /** Constructor injection: lets tests supply their own ExecutorService. */
     public InMemoryTaskScheduler(ExecutorService executorService) {
         this.executorService = Objects.requireNonNull(executorService, "executorService must not be null");
+        this.dispatcherThread = new Thread(() -> dispatchLoop(), "TaskScheduler-Dispatcher");
+        this.dispatcherThread.start();
     }
 
     @Override
@@ -47,7 +49,7 @@ public class InMemoryTaskScheduler implements TaskScheduler {
     }
 
     @Override
-    public void scheduleTask(Task task, ScheduleTime runAt) {
+    public void scheduleTask(Task task, Instant runAt) {
         Objects.requireNonNull(task, "Task must not be null");
         Objects.requireNonNull(runAt, "runAt must not be null");
 
@@ -55,7 +57,28 @@ public class InMemoryTaskScheduler implements TaskScheduler {
             throw new IllegalStateException("TaskScheduler is closed. Cannot schedule new tasks.");
         }
 
+        delayQueue.offer(new ScheduledTask(task, runAt));
 
+
+    }
+
+    private void dispatchLoop(){
+        try{
+            while(!closed.get()){
+                ScheduledTask scheduledTask = delayQueue.take();
+                try{
+                    executorService.execute(() -> runSafely(scheduledTask.getTask()));
+                }catch (RejectedExecutionException ex){
+                    if (closed.get()) {
+                        logger.warning("Scheduler closed before task could run: " + scheduledTask.getTask().id());
+                    } else {
+                        throw ex;
+                    }
+                }
+            }
+        }catch (InterruptedException ex){
+            Thread.currentThread().interrupt();
+        }
 
     }
 

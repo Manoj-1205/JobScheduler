@@ -7,7 +7,7 @@ public interface TaskScheduler extends AutoCloseable {
 
     void submitTask(Task task);
 
-    void scheduleTask(Task task, ScheduleTime runAt);
+    void scheduleTask(Task task, Instant runAt);
 
     void scheduleRecurringTask(Task task, Duration interval);
 
