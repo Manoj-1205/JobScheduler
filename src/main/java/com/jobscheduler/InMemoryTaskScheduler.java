@@ -104,6 +104,12 @@ public class InMemoryTaskScheduler implements TaskScheduler {
     public void close() {
         // compareAndSet makes close() idempotent even when called from multiple threads.
         if (closed.compareAndSet(false, true)) {
+            dispatcherThread.interrupt();
+            try{
+                dispatcherThread.join(TimeUnit.MILLISECONDS.toMillis(1000));
+            }catch(InterruptedException ex){
+                Thread.currentThread().interrupt();
+            }
             executorService.shutdown();
             try {
                 if (!executorService.awaitTermination(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
