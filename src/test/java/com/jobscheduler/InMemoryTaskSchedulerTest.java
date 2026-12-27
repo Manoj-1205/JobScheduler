@@ -2,6 +2,7 @@ package com.jobscheduler;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -83,6 +84,19 @@ class InMemoryTaskSchedulerTest {
     void nullTaskIsRejectedImmediately() {
         try (TaskScheduler scheduler = new InMemoryTaskScheduler()) {
             assertThrows(NullPointerException.class, () -> scheduler.submitTask(null));
+        }
+    }
+
+    @Test
+    void scheduledTaskRunsAfterDelay() throws InterruptedException {
+        CountDownLatch latch = new CountDownLatch(1);
+        try(TaskScheduler scheduler = new InMemoryTaskScheduler()){
+            scheduler.scheduleTask(() -> {
+                System.out.println("Task 1");
+                latch.countDown();
+            }, Instant.now().plusMillis(1000));
+
+            assertTrue(latch.await(2,TimeUnit.SECONDS));
         }
     }
 
