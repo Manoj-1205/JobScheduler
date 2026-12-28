@@ -20,7 +20,7 @@ No Spring Boot, database, Redis, Kafka, or other external infrastructure in the 
 .\gradlew.bat run     # run the demo (com.jobscheduler.Main)
 .\gradlew.bat test    # run JUnit 5 tests
 ```
-
+ 
 ## Status
 
 Work in progress — built incrementally, one concept at a time. See `CONTEXT.md` for the full design notes, decisions, and roadmap.
